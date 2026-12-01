@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A small 2D foam-arrow arcade game set in Oxford.">
+    <title>Oxford Archery</title>
+    <style>
+      * { box-sizing: border-box; }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background: #fff;
+        color: #241d21;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+
+      main { width: min(100%, 67rem); padding: clamp(1rem, 4vw, 2rem); }
+
+      header, footer {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.65rem 1.25rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.7rem, 4.8vw, 2.9rem);
+        font-weight: 900;
+        letter-spacing: -0.055em;
+        line-height: 1.05;
+      }
+
+      .score {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.3rem 0.8rem;
+        border: 2px solid #241d21;
+        border-radius: 0.5rem;
+        background: #ffdc9a;
+        font-size: 0.875rem;
+        font-weight: 850;
+      }
+
+      .scores, .round-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+      .best-score { background: #fff; }
+      .round-info { margin-top: 0.25rem; }
+
+      .record-banner {
+        padding: 0.1rem 0.55rem;
+        border-radius: 0.4rem;
+        background: #ffdc9a;
+        color: #602a16;
+        font-weight: 850;
+      }
+
+      .record-banner:empty { padding: 0; }
+
+      output { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+
+      .playfield-wrap { position: relative; margin: 1rem 0; }
+
+      #playfield {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 2px solid #241d21;
+        border-radius: 0.7rem;
+        background: #fff;
+        cursor: crosshair;
+        touch-action: none;
+      }
+
+      #playfield:focus-visible, button:focus-visible {
+        outline: 3px solid #2557a3;
+        outline-offset: 4px;
+      }
+
+      p { margin: 0; color: #5b5459; }
+
+      .milestone-line {
+        position: absolute;
+        top: 7%;
+        right: 8%;
+        max-width: min(21rem, 72%);
+        padding: 0.35rem 0.65rem;
+        border: 2px solid #241d21;
+        border-radius: 0.55rem;
+        background: #fff;
+        color: #241d21;
+        font-size: clamp(0.9rem, 2vw, 1.05rem);
+        font-weight: 800;
+        line-height: 1.35;
+        pointer-events: none;
+      }
+
+      .milestone-line:empty { opacity: 0; }
+
+      .milestone-line::after {
+        content: '';
+        position: absolute;
+        bottom: -0.35rem;
+        right: 1.5rem;
+        width: 0.6rem;
+        height: 0.6rem;
+        border-right: 2px solid #241d21;
+        border-bottom: 2px solid #241d21;
+        background: #fff;
+        transform: rotate(45deg);
+      }
+
+      .confetti-layer {
+        position: absolute;
+        inset: 2px;
+        overflow: hidden;
+        border-radius: 0.6rem;
+        pointer-events: none;
+      }
+
+      .confetti-piece {
+        position: absolute;
+        top: 16%;
+        left: 50%;
+        width: 0.45rem;
+        height: 0.7rem;
+        background: var(--piece-color);
+        animation: confetti-burst var(--duration) ease-out both;
+      }
+
+      @keyframes confetti-burst {
+        38% { transform: translate(calc(var(--spread) * 0.5), var(--rise)) rotate(135deg); opacity: 1; }
+        100% { transform: translate(var(--spread), var(--fall)) rotate(var(--spin)); opacity: 0; }
+      }
+
+      button {
+        min-height: 2.75rem;
+        padding: 0.35rem 0.9rem;
+        border: 2px solid #241d21;
+        border-radius: 0.5rem;
+        background: #fff;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 750;
+      }
+
+      button:hover { background: #fff3de; }
+
+      #character-screen { max-width: 35rem; margin-inline: auto; }
+
+      .character-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: clamp(0.55rem, 3vw, 1rem);
+        margin-top: 1.25rem;
+      }
+
+      .character-choice {
+        display: grid;
+        justify-items: center;
+        gap: 0.5rem;
+        padding: clamp(0.65rem, 3vw, 1.25rem);
+        font-size: 1.15rem;
+      }
+
+      .character-choice canvas { display: block; width: min(100%, 9rem); height: auto; }
+      .round-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section id="character-screen" aria-labelledby="character-heading">
+        <h1 id="character-heading">Choose target</h1>
+        <div class="character-list">
+          <button class="character-choice" type="button" value="sameer">
+            <canvas width="144" height="132" aria-hidden="true"></canvas>
+            <span>SRB</span>
+          </button>
+          <button class="character-choice" type="button" value="sana">
+            <canvas width="144" height="132" aria-hidden="true"></canvas>
+            <span>SS</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="game-screen" aria-labelledby="game-heading" hidden>
+        <header>
+          <div>
+            <h1 id="game-heading">Oxford Archery</h1>
+            <div class="round-info">
+              <p id="character-name"></p>
+              <p id="record-banner" class="record-banner" role="status"></p>
+            </div>
+          </div>
+          <div class="scores">
+            <div class="score">Score <output id="score" aria-label="Score">00</output></div>
+            <div class="score best-score">Best <output id="best-score" aria-label="High score">00</output></div>
+          </div>
+        </header>
+
+        <div class="playfield-wrap">
+          <canvas id="playfield" width="960" height="430" tabindex="0" aria-label="Archery playfield" aria-describedby="controls">
+            This game requires a browser with Canvas support.
+          </canvas>
+          <div id="confetti" class="confetti-layer" aria-hidden="true"></div>
+          <p id="milestone-line" class="milestone-line" lang="hi" role="status"></p>
+        </div>
+
+        <footer>
+          <p id="controls">Aim high for the drop. Click or tap to shoot, or use ↑ and ↓ to aim and Space to shoot.</p>
+          <div class="round-actions">
+            <button id="reset" type="button">Reset</button>
+            <button id="change-character" type="button">Change character</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <script src="./hindi-taunts.js"></script>
+    <script>
+      const canvas = document.querySelector('#playfield');
+      const art = canvas.getContext('2d');
+      const scoreboard = document.querySelector('#score');
+      const bestScoreboard = document.querySelector('#best-score');
+      const recordBanner = document.querySelector('#record-banner');
+      const confettiLayer = document.querySelector('#confetti');
+      const milestoneBubble = document.querySelector('#milestone-line');
+      const characterScreen = document.querySelector('#character-screen');
+      const gameScreen = document.querySelector('#game-screen');
+      const characterName = document.querySelector('#character-name');
+      const characterChoices = [...document.querySelectorAll('.character-choice')];
+      const ink = '#251c24';
+      const red = '#c84137';
+      const skin = '#ffc394';
+      const hair = '#463035';
+      const floor = 372;
+      const shoulder = { x: 139, y: 246 };
+      const armLength = 76;
+      const drawShoulderX = 106;
+      const drawHandReach = 25;
+      const arrowSpeed = 940;
+      const arrowGravity = 520;
+      const recoveryDelay = 4000;
+      const pointsPerLine = 10;
+      const tauntDisplayTime = 5000;
+      const pointsPerTauntTier = 30;
+      const tauntBags = hindiTauntTiers.map(() => []);
+      const pendingMilestoneLines = [];
+      const speech = window.speechSynthesis;
+      const bestScoreKey = 'oxford-archery-best-score';
+      const confettiColors = ['#c84137', '#e7a035', '#388e8d', '#8562ab', '#2557a3'];
+      const face = { left: 742, right: 803, top: 177, bottom: 236 };
+      const jacket = { left: 739, right: 813, top: 249, bottom: 327 };
+      const startingAngle = -0.07;
+
+      let character = 'sameer';
+      let aimAngle = startingAngle;
+      let keyboardAim = false;
+      let score = 0;
+      let bestScore = readBestScore();
+      let reaction = 0;
+      let recoveryTimer = null;
+      let milestoneTimer = null;
+      let recordTimer = null;
+      let spokeThisRound = false;
+      let flyingArrows = [];
+      let landedArrows = [];
+      let flashes = [];
+      let frame = null;
+      let previousTime = null;
+
+      art.lineCap = 'round';
+      art.lineJoin = 'round';
+      bestScoreboard.value = String(bestScore).padStart(2, '0');
+
+      // Give browsers time to load their voices before the first milestone.
+      speech?.getVoices();
+
+      function shape(outline, fill, stroke = ink, width = 4) {
+        const path = new Path2D(outline);
+        if (fill) {
+          art.fillStyle = fill;
+          art.fill(path);
+        }
+        if (stroke) {
+          art.strokeStyle = stroke;
+          art.lineWidth = width;
+          art.stroke(path);
+        }
+      }
+
+      function ellipse(x, y, rx, ry, fill, stroke = ink, width = 3) {
+        art.beginPath();
+        art.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        art.fillStyle = fill;
+        art.fill();
+        if (stroke) {
+          art.strokeStyle = stroke;
+          art.lineWidth = width;
+          art.stroke();
+        }
+      }
+
+      function drawOxford() {
+        const line = '#c8cdd6';
+        const stone = '#f7f8fa';
+        const glass = '#e9ecf1';
+
+        shape('M 281 349 V 189 L 294 179 V 166 H 307 V 179 H 329 V 166 H 341 V 179 H 359 V 166 H 372 V 183 L 398 199 V 349 Z', stone, line, 2);
+        shape('M 573 350 V 208 L 611 184 L 649 208 V 350 Z', stone, line, 2);
+        shape('M 391 350 V 303 H 403 V 222 H 392 V 205 H 410 C 411 168 431 129 471 119 V 107 H 480 V 95 H 491 V 107 H 500 V 119 C 540 129 560 168 561 205 H 580 V 222 H 569 V 303 H 580 V 350 Z', stone, line, 2.5);
+        shape('M 410 205 H 561 M 403 222 H 569 M 402 301 H 570 M 391 327 H 580 M 437 205 Q 444 151 476 120 M 534 205 Q 527 151 495 120 M 485 121 V 205 M 471 119 H 500', null, line, 2);
+        for (const x of [428, 467, 505, 543]) {
+          shape(`M ${x} 296 V 251 Q ${x + 8} 236 ${x + 16} 251 V 296 Z`, glass, line, 1.6);
+        }
+        shape('M 462 350 V 331 Q 485 313 508 331 V 350 Z M 295 207 H 308 V 232 H 295 Z M 325 207 H 338 V 232 H 325 Z M 356 207 H 369 V 232 H 356 Z M 295 255 H 308 V 280 H 295 Z M 325 255 H 338 V 280 H 325 Z M 356 255 H 369 V 280 H 356 Z M 601 220 H 620 V 250 H 601 Z M 601 273 H 620 V 303 H 601 Z', glass, line, 1.6);
+        shape(`M 44 ${floor} H 916`, null, '#d9dce3', 2);
+      }
+
+      function drawArcher() {
+        art.save();
+        art.translate(124, floor);
+
+        ellipse(1, 3, 73, 7, '#edebef', null);
+        shape('M -24 -80 L 19 -79 L 52 -25 L 42 -9 L 20 -15 L 1 -47 L -23 -20 L -47 -26 Z', '#38313e');
+        shape('M -47 -29 L -26 -24 L -32 -9 L -19 -4 V 2 H -58 L -63 -5 Z M 43 -21 L 55 -17 L 58 -7 L 72 -4 L 73 2 H 37 L 34 -4 Z', '#26222b');
+        shape('M -24 -22 L -43 -25 L -38 -36 L -24 -34 Z M 37 -35 L 49 -33 L 55 -21 L 44 -17 Z', '#a63334');
+        shape('M -31 -153 Q -57 -151 -77 -135 L -59 -137 L -70 -118 Q -46 -119 -26 -133 Z', red);
+        shape('M -22 -139 L 17 -145 L 36 -118 L 29 -87 L 43 -71 L 10 -63 L -10 -72 L -37 -67 L -34 -102 Z', red);
+        shape('M 7 -137 L 20 -136 L 30 -120 L 17 -92 L 26 -74 L 9 -70 L -4 -89 Z', '#9c3234', null);
+        shape('M -32 -90 L 29 -93 L 34 -80 L -35 -78 Z', '#332a35');
+        shape('M -2 -94 H 17 V -78 H -2 Z', '#d3a65e', ink, 3);
+
+        shape('M -40 -177 L -38 -199 L -26 -210 L -29 -223 L -7 -213 L 2 -221 L 23 -203 L 34 -193 L 25 -180 Z', '#332731');
+        shape('M -33 -186 L -23 -200 L 22 -195 L 34 -182 L 34 -158 L 16 -147 L -21 -153 L -35 -166 Z', skin);
+        shape('M -36 -193 L 22 -196 L 31 -187 L 27 -180 L -38 -182 Z', red);
+        shape('M -35 -188 L -53 -200 L -69 -194 L -51 -185 L -72 -180 L -63 -173 L -36 -181 Z', red);
+        shape('M -24 -161 L -5 -165 L 14 -162 L 32 -168 L 35 -153 L 12 -142 L -18 -151 L -27 -157 Z', '#3b2d39');
+        shape('M -8 -174 L 4 -171 M 16 -171 L 25 -175', null, ink, 3);
+        ellipse(3, -168, 2, 3, ink, null);
+        ellipse(23, -168, 2, 3, ink, null);
+        art.restore();
+
+        art.save();
+        art.translate(shoulder.x, shoulder.y);
+        art.rotate(aimAngle);
+        shape('M -7 -8 Q 0 -13 9 -10 L 36 -11 L 66 -7 L 82 -8 L 80 7 L 34 15 L -2 12 Q -10 8 -7 -8 Z', red);
+        shape('M 57 -8 L 73 -8 L 81 7 L 63 10 Z', '#332a35');
+        art.translate(armLength, 0);
+        shape('M -17 -55 Q 35 -37 12 0 Q 35 37 -17 55', null, ink, 10);
+        shape('M -17 -55 Q 35 -37 12 0 Q 35 37 -17 55', null, '#e5a34d', 5);
+        // Express the drawing hand's position in the bow's rotated coordinates.
+        const shoulderGap = shoulder.x - drawShoulderX;
+        const stringX = drawHandReach - armLength - shoulderGap * Math.cos(aimAngle);
+        const stringY = shoulderGap * Math.sin(aimAngle);
+        shape(`M -17 -55 L ${stringX} ${stringY} L -17 55`, null, ink, 2.25);
+        ellipse(-17, -55, 5, 5, red, ink, 2);
+        ellipse(-17, 55, 5, 5, red, ink, 2);
+        shape('M 4 -10 H 13 Q 17 -10 17 -4 V 6 Q 17 10 12 10 H 4 Q 0 10 0 6 V -6 Q 0 -10 4 -10 Z', skin, ink, 3);
+        art.restore();
+
+        art.save();
+        art.translate(drawShoulderX, shoulder.y);
+        art.rotate(aimAngle);
+        shape('M 2 -9 L -18 -10 L -33 -2 Q -40 7 -31 15 L -18 17 L 20 11 L 21 -3 L -16 2 L 4 1 Z', red);
+        shape('M 10 -2 L 21 -3 L 22 10 L 12 13 Z', '#332a35');
+        art.translate(drawHandReach, 0);
+        shape('M -5 -7 H 3 Q 10 -7 10 -1 V 5 Q 9 9 3 9 L -5 8 Z', skin, ink, 3);
+        art.restore();
+      }
+
+      function drawCharacter(selected, showPost = true) {
+        const isSana = selected === 'sana';
+        art.save();
+        art.translate(775, floor);
+
+        if (showPost) {
+          ellipse(16, 3, 71, 7, '#edebef', null);
+          shape('M 45 2 V -282 L 73 -288 L 77 2 Z', '#c69165');
+          shape('M 67 -281 L 73 -284 L 77 1 H 69 Z', '#965f44', null);
+          shape('M 53 -270 L 57 -240 M 60 -221 L 60 -167 M 60 -83 L 63 -11', null, '#9e684a', 2);
+          shape('M 45 -146 Q 61 -141 76 -146 V -133 Q 61 -127 45 -132 Z', '#e9c78a', ink, 3);
+        }
+        shape('M -34 -55 L 36 -56 L 33 -4 L 43 1 H 6 L 0 -21 L -4 -4 L 0 1 H -42 L -43 -4 L -33 -12 Z', '#45383f');
+        shape('M -30 -134 L 21 -136 Q 48 -130 49 -109 L 39 -45 Q 3 -33 -42 -44 L -43 -111 Q -41 -126 -30 -134 Z', isSana ? '#a65676' : '#edaa35');
+        shape('M 32 -129 Q 49 -121 48 -108 L 39 -45 L 23 -41 L 25 -84 Z', isSana ? '#783a57' : '#bc7428', null);
+        if (isSana) {
+          shape('M -28 -127 Q -18 -88 -32 -72 L -39 -75 Q -27 -98 -34 -124 Z', '#e7bd85', ink, 2.5);
+          shape('M -49 -81 L -27 -79 L -24 -48 L -51 -47 Z', '#e7bd85', ink, 3);
+          shape('M -45 -72 L -31 -71', null, '#9e684a', 2);
+          shape('M 16 -126 L 31 -127 Q 18 -91 28 -61 L 11 -65 Q 2 -93 16 -126 Z', '#377c74');
+          shape('M -28 -135 Q -11 -123 7 -121 Q 19 -122 22 -137 L 35 -131 Q 24 -108 7 -108 Q -15 -110 -35 -124 Z', '#4e9a8b');
+          shape('M -29 -128 Q -10 -114 9 -114 Q 23 -116 31 -129 M 13 -69 L 24 -66', null, '#e8c087', 2);
+        } else {
+          shape('M -24 -133 L -10 -117 L 0 -127 L 17 -117 L 26 -133 M 0 -120 L -2 -46', null, '#764725', 2.5);
+          ellipse(6, -104, 2.6, 2.6, ink, null);
+          ellipse(5, -83, 2.6, 2.6, ink, null);
+          ellipse(3, -63, 2.6, 2.6, ink, null);
+        }
+        if (showPost) {
+          shape('M -44 -52 Q 8 -45 77 -53 L 78 -36 Q 21 -28 -43 -39 Q -48 -42 -44 -52 Z', '#e9c78a', ink, 3);
+          shape('M -42 -45 Q 16 -37 77 -45', null, '#8e6245', 2);
+        }
+
+        art.translate(-2, -167 + (reaction === 3 ? 5 : 0));
+        art.rotate([-.1, .08, -.025, .13][reaction]);
+        if (isSana) {
+          const darkHair = '#332530';
+          ellipse(28, -37, 19, 15, darkHair);
+          shape('M -39 12 Q -49 -9 -35 -29 Q -25 -49 1 -46 Q 23 -44 34 -25 Q 41 -13 34 7 L 23 19 L -22 25 Z', darkHair);
+          shape('M -29 -17 Q -23 -34 -8 -32 Q 10 -30 24 -17 L 26 -10 Q 36 -15 35 -5 Q 34 3 26 5 L 19 23 Q 10 35 -4 35 Q -20 32 -29 18 L -34 6 Z', '#e2a371');
+          shape('M -38 -15 Q -40 -32 -22 -42 Q -2 -52 17 -40 Q 26 -32 29 -20 Q 13 -20 1 -31 Q -10 -18 -35 -10 Z', darkHair);
+          shape('M -30 -27 Q -15 -42 -1 -40 M -10 2 Q -14 8 -9 9', null, '#8b554e', 2.4);
+          ellipse(27, 7, 4, 5, '#f0c777', ink, 1.7);
+        } else {
+          shape('M -40 24 L -44 5 Q -49 -15 -37 -29 Q -29 -47 -10 -45 Q 7 -49 26 -37 Q 41 -28 41 -9 L 45 14 L 39 35 L 18 30 L -8 31 L -29 38 Z', hair);
+          shape('M 8 -43 Q 33 -34 36 -14 L 41 16 L 37 28 L 26 20 L 19 -26 Z', '#6d4945', null);
+          shape('M -29 -17 Q -24 -34 -9 -33 L 20 -27 L 25 -12 Q 36 -16 35 -6 Q 35 3 27 5 L 21 25 L 5 34 L -16 28 Q -30 23 -33 9 Z', skin);
+          shape('M -34 -9 L -28 -7 L -24 8 L -17 12 L -10 7 L 0 7 L 10 12 L 21 3 L 27 0 L 25 22 L 15 36 L -6 37 L -22 31 L -32 20 Z', hair);
+          shape('M -10 2 Q -14 8 -9 9', null, '#a36049', 2.4);
+          ellipse(-20, -7, 12, 11, '#ffe2c2', ink, 3);
+          ellipse(7, -7, 12, 11, '#ffe2c2', ink, 3);
+          shape('M -8 -8 Q -6 -10 -5 -8 M 19 -9 L 27 -12', null, ink, 2.5);
+        }
+
+        const brows = [
+          'M -29 -22 Q -20 -30 -12 -22 M -1 -22 Q 7 -30 15 -23',
+          'M -29 -23 Q -20 -32 -12 -25 M -1 -24 Q 7 -33 16 -24',
+          'M -29 -24 L -12 -18 M -2 -18 L 15 -24',
+          'M -29 -19 Q -20 -20 -13 -27 M -1 -27 Q 7 -20 15 -19',
+        ];
+        shape(brows[reaction], null, ink, 3.4);
+
+        if (reaction === 0) {
+          shape('M -27 -5 Q -21 -13 -15 -5 M 1 -5 Q 7 -13 13 -5', null, ink, 2.7);
+          shape('M -22 12 Q -7 20 11 11 Q 9 30 -6 29 Q -16 27 -22 12 Z', '#8c303e', ink, 2.5);
+          shape('M -20 14 Q -4 21 9 13 L 6 19 Q -8 23 -17 19 Z', '#fff7eb', null);
+        } else {
+          const eyeY = reaction === 3 ? -3 : -7;
+          ellipse(-22, eyeY, 2.4, reaction === 1 ? 4.5 : 3.2, ink, null);
+          ellipse(5, eyeY, 2.4, reaction === 1 ? 4.5 : 3.2, ink, null);
+          if (reaction === 1) {
+            ellipse(-6, 20, 7, 8, '#8c303e', ink, 2.5);
+          } else {
+            shape(reaction === 2 ? 'M -18 23 Q -7 10 6 22' : 'M -17 25 Q -8 15 -3 19 Q 2 19 7 25', null, isSana ? ink : '#ffba94', 3.5);
+          }
+        }
+        art.restore();
+      }
+
+      function drawArrow(arrow) {
+        art.save();
+        art.translate(arrow.x, arrow.y);
+        art.rotate(arrow.angle);
+        shape('M -46 -3 H -6 V 3 H -46 Z', '#ffd077', ink, 2);
+        shape('M -36 0 L -44 -6 L -55 -7 L -50 0 L -55 7 L -44 6 Z', '#ed7241', ink, 2);
+        shape('M -8 -4 L -1 -8 Q 6 -9 6 0 Q 6 9 -1 8 L -8 4 Z', '#f88944', ink, 2);
+        art.restore();
+      }
+
+      function drawScene() {
+        art.clearRect(0, 0, canvas.width, canvas.height);
+        drawOxford();
+        drawArcher();
+        drawCharacter(character);
+        landedArrows.forEach(drawArrow);
+        flyingArrows.forEach(drawArrow);
+
+        for (const flash of flashes) {
+          art.save();
+          art.translate(flash.x, flash.y - 24 - flash.age * 46);
+          art.globalAlpha = 1 - flash.age / 0.5;
+          art.font = '900 24px system-ui';
+          art.lineWidth = 4;
+          art.strokeStyle = '#fff';
+          art.strokeText('+1', -15, 0);
+          art.fillStyle = '#a4372d';
+          art.fillText('+1', -15, 0);
+          art.restore();
+        }
+
+        if (keyboardAim && document.activeElement === canvas) {
+          const x = shoulder.x + 132 * Math.cos(aimAngle);
+          const y = shoulder.y + 132 * Math.sin(aimAngle);
+          shape(`M ${x - 7} ${y} h 14 M ${x} ${y - 7} v 14`, null, '#1b57a2', 2);
+        }
+      }
+
+      function setAim(angle) {
+        aimAngle = Math.max(-1.05, Math.min(1.05, angle));
+      }
+
+      function fire() {
+        const directionX = Math.cos(aimAngle);
+        const directionY = Math.sin(aimAngle);
+        const launchDistance = armLength + 17;
+        flyingArrows.push({
+          x: shoulder.x + launchDistance * directionX,
+          y: shoulder.y + launchDistance * directionY,
+          angle: aimAngle,
+          vx: arrowSpeed * directionX,
+          vy: arrowSpeed * directionY,
+        });
+        if (frame === null) frame = requestAnimationFrame(update);
+      }
+
+      function findImpact(arrow, nextX, nextY, bounds) {
+        // Check the arrow tip's full path this frame so it can't skip over a hit.
+        const stepX = nextX - arrow.x;
+        if (stepX <= 0) return null;
+
+        const enter = Math.max(0, (bounds.left - arrow.x) / stepX);
+        const exit = Math.min(1, (bounds.right - arrow.x) / stepX);
+        if (enter > exit) return null;
+
+        const stepY = nextY - arrow.y;
+        const entryY = arrow.y + stepY * enter;
+        let progress = enter;
+        if (entryY < bounds.top) {
+          if (stepY <= 0) return null;
+          progress = (bounds.top - arrow.y) / stepY;
+        } else if (entryY > bounds.bottom) {
+          if (stepY >= 0) return null;
+          progress = (bounds.bottom - arrow.y) / stepY;
+        }
+        if (progress > exit) return null;
+
+        return { x: arrow.x + stepX * progress, y: arrow.y + stepY * progress, progress };
+      }
+
+      function pickMilestoneLine() {
+        const tier = Math.min(Math.floor((score - 1) / pointsPerTauntTier), hindiTauntTiers.length - 1);
+        const bag = tauntBags[tier];
+        if (bag.length === 0) bag.push(...hindiTauntTiers[tier]);
+
+        const index = Math.floor(Math.random() * bag.length);
+        const lastIndex = bag.length - 1;
+        [bag[index], bag[lastIndex]] = [bag[lastIndex], bag[index]];
+        return bag.pop();
+      }
+
+      function showNextMilestoneLine() {
+        const line = pendingMilestoneLines.shift();
+        milestoneBubble.textContent = line ?? '';
+        if (!line) {
+          milestoneTimer = null;
+          return;
+        }
+
+        milestoneTimer = setTimeout(showNextMilestoneLine, tauntDisplayTime);
+        const voice = speech?.getVoices().find(voice => /^hi(?:-|$)/i.test(voice.lang));
+        if (voice && typeof window.SpeechSynthesisUtterance === 'function') {
+          const utterance = new window.SpeechSynthesisUtterance(line);
+          utterance.lang = voice.lang;
+          utterance.voice = voice;
+          speech.speak(utterance);
+          spokeThisRound = true;
+        }
+      }
+
+      function readBestScore() {
+        try {
+          const saved = Number(window.localStorage.getItem(bestScoreKey));
+          return Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
+        } catch {
+          return 0;
+        }
+      }
+
+      function syncBestScore() {
+        const saved = readBestScore();
+        if (saved <= bestScore) return;
+        bestScore = saved;
+        bestScoreboard.value = String(bestScore).padStart(2, '0');
+      }
+
+      function celebrateRecord() {
+        recordBanner.textContent = 'New high score!';
+        clearTimeout(recordTimer);
+        recordTimer = setTimeout(() => {
+          recordBanner.textContent = '';
+          recordTimer = null;
+        }, 1800);
+
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        while (confettiLayer.childElementCount > 72) confettiLayer.firstElementChild.remove();
+
+        const burst = document.createDocumentFragment();
+        const width = Math.min(canvas.clientWidth * 0.8, 440);
+        for (let index = 0; index < 16; index += 1) {
+          const piece = document.createElement('span');
+          piece.className = 'confetti-piece';
+          piece.style.setProperty('--piece-color', confettiColors[index % confettiColors.length]);
+          piece.style.setProperty('--spread', `${(Math.random() - 0.5) * width}px`);
+          piece.style.setProperty('--rise', `${-20 - Math.random() * 45}px`);
+          piece.style.setProperty('--fall', `${55 + Math.random() * 90}px`);
+          piece.style.setProperty('--spin', `${(Math.random() - 0.5) * 900}deg`);
+          piece.style.setProperty('--duration', `${650 + Math.random() * 300}ms`);
+          piece.addEventListener('animationend', () => piece.remove(), { once: true });
+          burst.append(piece);
+        }
+        confettiLayer.append(burst);
+      }
+
+      function updateBestScore() {
+        syncBestScore();
+        if (score <= bestScore) return;
+
+        bestScore = score;
+        bestScoreboard.value = String(bestScore).padStart(2, '0');
+        try {
+          window.localStorage.setItem(bestScoreKey, String(bestScore));
+        } catch {
+          // Keep the record for this session if browser storage is unavailable.
+        }
+        celebrateRecord();
+      }
+
+      function countHit(impact) {
+        score += 1;
+        scoreboard.value = String(score).padStart(2, '0');
+        updateBestScore();
+        flashes.push({ x: impact.x, y: impact.y, age: 0 });
+
+        reaction = Math.min(reaction + 1, 3);
+        clearTimeout(recoveryTimer);
+        recoveryTimer = setTimeout(() => {
+          reaction = 0;
+          recoveryTimer = null;
+          drawScene();
+        }, recoveryDelay);
+
+        if (score % pointsPerLine === 0) {
+          pendingMilestoneLines.push(pickMilestoneLine());
+          if (milestoneTimer === null) showNextMilestoneLine();
+        }
+      }
+
+      function update(time) {
+        const elapsed = previousTime === null ? 0 : Math.min((time - previousTime) / 1000, 0.05);
+        previousTime = time;
+        for (const flash of flashes) flash.age += elapsed;
+        flashes = flashes.filter(flash => flash.age < 0.5);
+
+        flyingArrows = flyingArrows.filter(arrow => {
+          const nextX = arrow.x + arrow.vx * elapsed;
+          const nextY = arrow.y + (arrow.vy + arrowGravity * elapsed / 2) * elapsed;
+          const faceHit = findImpact(arrow, nextX, nextY, face);
+          const jacketHit = findImpact(arrow, nextX, nextY, jacket);
+          const hitsFace = faceHit && (!jacketHit || faceHit.progress < jacketHit.progress);
+          const impact = hitsFace ? faceHit : jacketHit;
+
+          if (impact) {
+            countHit(impact);
+            if (hitsFace) {
+              arrow.x = impact.x;
+              arrow.y = impact.y;
+              arrow.vx *= -0.38;
+              arrow.vy = -150;
+              arrow.angle = Math.atan2(arrow.vy, arrow.vx);
+              return true;
+            }
+
+            const impactVy = arrow.vy + arrowGravity * elapsed * impact.progress;
+            landedArrows.push({ x: impact.x, y: impact.y, angle: Math.atan2(impactVy, arrow.vx) });
+            return false;
+          }
+
+          arrow.x = nextX;
+          arrow.y = nextY;
+          arrow.vy += arrowGravity * elapsed;
+          arrow.angle = Math.atan2(arrow.vy, arrow.vx);
+          return nextX > -60 && nextX < canvas.width + 60 && nextY < floor;
+        });
+
+        drawScene();
+        frame = flyingArrows.length || flashes.length ? requestAnimationFrame(update) : null;
+        if (frame === null) previousTime = null;
+      }
+
+      function aimAtPointer(event) {
+        const bounds = canvas.getBoundingClientRect();
+        const x = (event.clientX - bounds.left - canvas.clientLeft) * canvas.width / canvas.clientWidth;
+        const y = (event.clientY - bounds.top - canvas.clientTop) * canvas.height / canvas.clientHeight;
+        setAim(Math.atan2(y - shoulder.y, Math.max(x - shoulder.x, 60)));
+        keyboardAim = false;
+        drawScene();
+      }
+
+      canvas.addEventListener('pointermove', aimAtPointer);
+      canvas.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        canvas.setPointerCapture(event.pointerId);
+        canvas.focus({ preventScroll: true });
+        aimAtPointer(event);
+      });
+      canvas.addEventListener('pointerup', event => {
+        if (gameScreen.hidden || event.button !== 0 || !canvas.hasPointerCapture(event.pointerId)) return;
+        aimAtPointer(event);
+        fire();
+      });
+
+      canvas.addEventListener('focus', () => {
+        keyboardAim = true;
+        drawScene();
+      });
+      canvas.addEventListener('blur', drawScene);
+      canvas.addEventListener('keydown', event => {
+        if (!['ArrowUp', 'ArrowDown', ' '].includes(event.key)) return;
+        event.preventDefault();
+        keyboardAim = true;
+        if (event.key === ' ') {
+          if (!event.repeat) fire();
+        } else {
+          const offset = event.key === 'ArrowUp' ? -0.035 : 0.035;
+          setAim(aimAngle + offset);
+        }
+        drawScene();
+      });
+
+      function resetRound() {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        previousTime = null;
+        clearTimeout(recoveryTimer);
+        recoveryTimer = null;
+        clearTimeout(milestoneTimer);
+        milestoneTimer = null;
+        pendingMilestoneLines.length = 0;
+        milestoneBubble.textContent = '';
+        if (spokeThisRound) speech.cancel();
+        spokeThisRound = false;
+        clearTimeout(recordTimer);
+        recordTimer = null;
+        recordBanner.textContent = '';
+        confettiLayer.replaceChildren();
+        score = 0;
+        reaction = 0;
+        scoreboard.value = '00';
+        aimAngle = startingAngle;
+        flyingArrows = [];
+        landedArrows = [];
+        flashes = [];
+        if (!gameScreen.hidden) drawScene();
+      }
+
+      for (const choice of characterChoices) {
+        const portrait = choice.querySelector('canvas');
+        // Crop the same artwork used in play to make the two portraits.
+        art.clearRect(0, 0, canvas.width, canvas.height);
+        drawCharacter(choice.value, false);
+        portrait.getContext('2d').drawImage(canvas, 707, 145, 138, 126, 0, 0, portrait.width, portrait.height);
+
+        choice.addEventListener('click', () => {
+          character = choice.value;
+          characterName.textContent = choice.querySelector('span').textContent;
+          characterScreen.hidden = true;
+          gameScreen.hidden = false;
+          resetRound();
+          canvas.focus({ preventScroll: true });
+        });
+      }
+
+      window.addEventListener('storage', event => {
+        if (event.key === bestScoreKey) syncBestScore();
+      });
+      document.querySelector('#reset').addEventListener('click', resetRound);
+      document.querySelector('#change-character').addEventListener('click', () => {
+        gameScreen.hidden = true;
+        characterScreen.hidden = false;
+        resetRound();
+        characterChoices.find(choice => choice.value === character).focus();
+      });
+
+    </script>
+  </body>
+</html>

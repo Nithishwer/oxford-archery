@@ -240,6 +240,13 @@
       const skin = '#ffc394';
       const hair = '#463035';
       const floor = 372;
+      const targetStartX = 775;
+      const fallenX = targetStartX + 26;
+      const targetExitX = canvas.width + 110;
+      const hitsToFall = 12;
+      const shoveDistance = 44;
+      const fallTime = 0.5;
+      const returnTime = 0.9;
       const shoulder = { x: 139, y: 246 };
       const armLength = 76;
       const drawShoulderX = 106;
@@ -255,13 +262,14 @@
       const speech = window.speechSynthesis;
       const bestScoreKey = 'oxford-archery-best-score';
       const confettiColors = ['#c84137', '#e7a035', '#388e8d', '#8562ab', '#2557a3'];
-      const face = { left: 742, right: 803, top: 177, bottom: 236 };
-      const jacket = { left: 739, right: 813, top: 249, bottom: 327 };
+      const face = { left: -33, right: 28, top: -195, bottom: -136 };
+      const jacket = { left: -36, right: 38, top: -123, bottom: -45 };
       const startingAngle = -0.07;
 
       let character = 'sameer';
       let aimAngle = startingAngle;
       let keyboardAim = false;
+      let target = freshlyTiedTarget();
       let score = 0;
       let bestScore = readBestScore();
       let reaction = 0;
@@ -375,19 +383,28 @@
         art.restore();
       }
 
-      function drawCharacter(selected, showPost = true) {
+      function drawPost(tied) {
+        art.save();
+        art.translate(targetStartX, floor);
+        shape('M 45 2 V -282 L 73 -288 L 77 2 Z', '#c69165');
+        shape('M 67 -281 L 73 -284 L 77 1 H 69 Z', '#965f44', null);
+        shape('M 53 -270 L 57 -240 M 60 -221 L 60 -167 M 60 -83 L 63 -11', null, '#9e684a', 2);
+        if (tied) {
+          shape('M 45 -146 Q 61 -141 76 -146 V -133 Q 61 -127 45 -132 Z', '#e9c78a', ink, 3);
+        } else {
+          shape('M 47 1 Q 30 -2 30 -9 Q 36 -18 61 -9 Q 76 -4 65 1 M 30 -10 Q 20 -7 16 1', null, '#c69165', 4);
+        }
+        art.restore();
+      }
+
+      function drawCharacter(selected, {tied = false, damage = 0, crouched = false} = {}) {
         const isSana = selected === 'sana';
         art.save();
-        art.translate(775, floor);
 
-        if (showPost) {
-          ellipse(16, 3, 71, 7, '#edebef', null);
-          shape('M 45 2 V -282 L 73 -288 L 77 2 Z', '#c69165');
-          shape('M 67 -281 L 73 -284 L 77 1 H 69 Z', '#965f44', null);
-          shape('M 53 -270 L 57 -240 M 60 -221 L 60 -167 M 60 -83 L 63 -11', null, '#9e684a', 2);
-          shape('M 45 -146 Q 61 -141 76 -146 V -133 Q 61 -127 45 -132 Z', '#e9c78a', ink, 3);
-        }
-        shape('M -34 -55 L 36 -56 L 33 -4 L 43 1 H 6 L 0 -21 L -4 -4 L 0 1 H -42 L -43 -4 L -33 -12 Z', '#45383f');
+        const legs = crouched
+          ? 'M -37 -51 L 22 -52 Q 38 -45 39 -33 L 24 -17 L 45 -9 Q 51 -6 47 2 H 12 L -6 -12 L -21 -3 H -48 L -50 -10 L -26 -24 L -37 -36 Z'
+          : 'M -34 -55 L 36 -56 L 33 -4 L 43 1 H 6 L 0 -21 L -4 -4 L 0 1 H -42 L -43 -4 L -33 -12 Z';
+        shape(legs, '#45383f');
         shape('M -30 -134 L 21 -136 Q 48 -130 49 -109 L 39 -45 Q 3 -33 -42 -44 L -43 -111 Q -41 -126 -30 -134 Z', isSana ? '#a65676' : '#edaa35');
         shape('M 32 -129 Q 49 -121 48 -108 L 39 -45 L 23 -41 L 25 -84 Z', isSana ? '#783a57' : '#bc7428', null);
         if (isSana) {
@@ -403,12 +420,14 @@
           ellipse(5, -83, 2.6, 2.6, ink, null);
           ellipse(3, -63, 2.6, 2.6, ink, null);
         }
-        if (showPost) {
+        if (damage >= 1) shape('M -29 -85 l 7 6 m -10 1 l 8 6', null, '#704255', 2.5);
+        if (damage >= 2) shape('M 32 -94 l -7 6 m 9 1 l -7 6', null, '#704255', 2.5);
+        if (tied) {
           shape('M -44 -52 Q 8 -45 77 -53 L 78 -36 Q 21 -28 -43 -39 Q -48 -42 -44 -52 Z', '#e9c78a', ink, 3);
           shape('M -42 -45 Q 16 -37 77 -45', null, '#8e6245', 2);
         }
 
-        art.translate(-2, -167 + (reaction === 3 ? 5 : 0));
+        art.translate(-2, -167 + (reaction === 3 ? 5 : 0) + damage * 2);
         art.rotate([-.1, .08, -.025, .13][reaction]);
         if (isSana) {
           const darkHair = '#332530';
@@ -451,6 +470,13 @@
             shape(reaction === 2 ? 'M -18 23 Q -7 10 6 22' : 'M -17 25 Q -8 15 -3 19 Q 2 19 7 25', null, isSana ? ink : '#ffba94', 3.5);
           }
         }
+        if (damage >= 2) {
+          shape('M -42 -11 Q -54 1 -49 6 Q -43 11 -39 4 Q -37 -1 -42 -11 Z', '#87bddd', ink, 2);
+        }
+        if (damage >= 3) {
+          shape('M 32 -56 l 3 7 8 1 -6 5 2 7 -7 -4 -7 4 2 -7 -6 -5 8 -1 Z', '#ffcf71', ink, 2);
+          shape('M -35 -49 l 2 5 6 2 -6 2 -2 5 -2 -5 -6 -2 6 -2 Z', '#ffcf71', ink, 1.7);
+        }
         art.restore();
       }
 
@@ -468,8 +494,19 @@
         art.clearRect(0, 0, canvas.width, canvas.height);
         drawOxford();
         drawArcher();
-        drawCharacter(character);
-        landedArrows.forEach(drawArrow);
+        const tied = target.phase === 'tied';
+        if (target.phase !== 'away') ellipse(target.x + 16, floor + 3, 71, 7, '#edebef', null);
+        drawPost(tied);
+        if (target.phase !== 'away') {
+          art.save();
+          art.translate(target.x, floor);
+          art.rotate(target.tilt);
+          art.scale(1, target.scaleY);
+          const damage = Math.min(3, Math.ceil(target.hits / 4));
+          drawCharacter(character, {tied, damage, crouched: target.scaleY < 0.85});
+          landedArrows.forEach(drawArrow);
+          art.restore();
+        }
         flyingArrows.forEach(drawArrow);
 
         for (const flash of flashes) {
@@ -510,28 +547,57 @@
         if (frame === null) frame = requestAnimationFrame(update);
       }
 
-      function findImpact(arrow, nextX, nextY, bounds) {
+      function findImpact(start, end, bounds) {
         // Check the arrow tip's full path this frame so it can't skip over a hit.
-        const stepX = nextX - arrow.x;
-        if (stepX <= 0) return null;
+        const stepX = end.x - start.x;
+        if (stepX === 0 && (start.x < bounds.left || start.x > bounds.right)) return null;
 
-        const enter = Math.max(0, (bounds.left - arrow.x) / stepX);
-        const exit = Math.min(1, (bounds.right - arrow.x) / stepX);
+        const left = stepX === 0 ? 0 : (bounds.left - start.x) / stepX;
+        const right = stepX === 0 ? 1 : (bounds.right - start.x) / stepX;
+        const enter = Math.max(0, Math.min(left, right));
+        const exit = Math.min(1, Math.max(left, right));
         if (enter > exit) return null;
 
-        const stepY = nextY - arrow.y;
-        const entryY = arrow.y + stepY * enter;
+        const stepY = end.y - start.y;
+        const entryY = start.y + stepY * enter;
         let progress = enter;
         if (entryY < bounds.top) {
           if (stepY <= 0) return null;
-          progress = (bounds.top - arrow.y) / stepY;
+          progress = (bounds.top - start.y) / stepY;
         } else if (entryY > bounds.bottom) {
           if (stepY >= 0) return null;
-          progress = (bounds.bottom - arrow.y) / stepY;
+          progress = (bounds.bottom - start.y) / stepY;
         }
         if (progress > exit) return null;
 
-        return { x: arrow.x + stepX * progress, y: arrow.y + stepY * progress, progress };
+        return { x: start.x + stepX * progress, y: start.y + stepY * progress, progress };
+      }
+
+      function pointOnTarget(x, y) {
+        const dx = x - target.x;
+        const dy = y - floor;
+        const cos = Math.cos(target.tilt);
+        const sin = Math.sin(target.tilt);
+        return { x: dx * cos + dy * sin, y: (-dx * sin + dy * cos) / target.scaleY };
+      }
+
+      function findTargetImpact(arrow, nextX, nextY) {
+        if (arrow.vx <= 0 || target.phase === 'away') return null;
+
+        const start = pointOnTarget(arrow.x, arrow.y);
+        const end = pointOnTarget(nextX, nextY);
+        const faceHit = findImpact(start, end, face);
+        const jacketHit = findImpact(start, end, jacket);
+        const hitsFace = Boolean(faceHit && (!jacketHit || faceHit.progress < jacketHit.progress));
+        const impact = hitsFace ? faceHit : jacketHit;
+        if (!impact) return null;
+
+        return {
+          ...impact,
+          hitsFace,
+          worldX: arrow.x + (nextX - arrow.x) * impact.progress,
+          worldY: arrow.y + (nextY - arrow.y) * impact.progress,
+        };
       }
 
       function pickMilestoneLine() {
@@ -626,7 +692,17 @@
         score += 1;
         scoreboard.value = String(score).padStart(2, '0');
         updateBestScore();
-        flashes.push({ x: impact.x, y: impact.y, age: 0 });
+        flashes.push({ x: impact.worldX, y: impact.worldY, age: 0 });
+
+        target.hits += 1;
+        if (target.phase === 'tied' && target.hits === hitsToFall) {
+          target.phase = 'falling';
+          target.time = 0;
+          target.goalX = fallenX;
+        } else if (target.phase !== 'tied') {
+          const nextStop = target.goalX + shoveDistance;
+          target.goalX = nextStop >= canvas.width - 12 ? targetExitX : nextStop;
+        }
 
         reaction = Math.min(reaction + 1, 3);
         clearTimeout(recoveryTimer);
@@ -642,25 +718,55 @@
         }
       }
 
+      function freshlyTiedTarget() {
+        return { phase: 'tied', hits: 0, x: targetStartX, goalX: targetStartX, tilt: 0, scaleY: 1, time: 0 };
+      }
+
+      function resetTarget() {
+        clearTimeout(recoveryTimer);
+        recoveryTimer = null;
+        reaction = 0;
+        target = freshlyTiedTarget();
+        landedArrows = [];
+      }
+
+      function advanceTarget(elapsed) {
+        if (target.phase === 'falling') {
+          target.time += elapsed;
+          const progress = Math.min(1, target.time / fallTime);
+          target.x = targetStartX + (fallenX - targetStartX) * progress;
+          target.scaleY = 1 - 0.32 * progress * progress;
+          target.tilt = 0.26 * Math.sin(Math.PI * progress) + 0.12 * progress;
+          if (progress === 1) target.phase = 'grounded';
+        } else if (target.phase === 'grounded') {
+          target.x = Math.min(target.goalX, target.x + 330 * elapsed);
+          if (target.x === targetExitX) {
+            target.phase = 'away';
+            target.time = 0;
+          }
+        } else if (target.phase === 'away') {
+          target.time += elapsed;
+          if (target.time >= returnTime) resetTarget();
+        }
+      }
+
       function update(time) {
         const elapsed = previousTime === null ? 0 : Math.min((time - previousTime) / 1000, 0.05);
         previousTime = time;
+        advanceTarget(elapsed);
         for (const flash of flashes) flash.age += elapsed;
         flashes = flashes.filter(flash => flash.age < 0.5);
 
         flyingArrows = flyingArrows.filter(arrow => {
           const nextX = arrow.x + arrow.vx * elapsed;
           const nextY = arrow.y + (arrow.vy + arrowGravity * elapsed / 2) * elapsed;
-          const faceHit = findImpact(arrow, nextX, nextY, face);
-          const jacketHit = findImpact(arrow, nextX, nextY, jacket);
-          const hitsFace = faceHit && (!jacketHit || faceHit.progress < jacketHit.progress);
-          const impact = hitsFace ? faceHit : jacketHit;
+          const impact = findTargetImpact(arrow, nextX, nextY);
 
           if (impact) {
             countHit(impact);
-            if (hitsFace) {
-              arrow.x = impact.x;
-              arrow.y = impact.y;
+            if (impact.hitsFace) {
+              arrow.x = impact.worldX;
+              arrow.y = impact.worldY;
               arrow.vx *= -0.38;
               arrow.vy = -150;
               arrow.angle = Math.atan2(arrow.vy, arrow.vx);
@@ -668,7 +774,9 @@
             }
 
             const impactVy = arrow.vy + arrowGravity * elapsed * impact.progress;
-            landedArrows.push({ x: impact.x, y: impact.y, angle: Math.atan2(impactVy, arrow.vx) });
+            const relativeAngle = Math.atan2(impactVy, arrow.vx) - target.tilt;
+            const angle = Math.atan2(Math.sin(relativeAngle) / target.scaleY, Math.cos(relativeAngle));
+            landedArrows.push({ x: impact.x, y: impact.y, angle });
             return false;
           }
 
@@ -680,7 +788,8 @@
         });
 
         drawScene();
-        frame = flyingArrows.length || flashes.length ? requestAnimationFrame(update) : null;
+        const targetMoving = target.phase === 'falling' || target.phase === 'away' || target.x < target.goalX;
+        frame = flyingArrows.length || flashes.length || targetMoving ? requestAnimationFrame(update) : null;
         if (frame === null) previousTime = null;
       }
 
@@ -728,8 +837,7 @@
         if (frame !== null) cancelAnimationFrame(frame);
         frame = null;
         previousTime = null;
-        clearTimeout(recoveryTimer);
-        recoveryTimer = null;
+        resetTarget();
         clearTimeout(milestoneTimer);
         milestoneTimer = null;
         pendingMilestoneLines.length = 0;
@@ -741,11 +849,9 @@
         recordBanner.textContent = '';
         confettiLayer.replaceChildren();
         score = 0;
-        reaction = 0;
         scoreboard.value = '00';
         aimAngle = startingAngle;
         flyingArrows = [];
-        landedArrows = [];
         flashes = [];
         if (!gameScreen.hidden) drawScene();
       }
@@ -754,7 +860,10 @@
         const portrait = choice.querySelector('canvas');
         // Crop the same artwork used in play to make the two portraits.
         art.clearRect(0, 0, canvas.width, canvas.height);
-        drawCharacter(choice.value, false);
+        art.save();
+        art.translate(targetStartX, floor);
+        drawCharacter(choice.value);
+        art.restore();
         portrait.getContext('2d').drawImage(canvas, 707, 145, 138, 126, 0, 0, portrait.width, portrait.height);
 
         choice.addEventListener('click', () => {
